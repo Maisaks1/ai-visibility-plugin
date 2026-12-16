@@ -1,5 +1,6 @@
 {
   "name": "ai-visibility-kit",
+  "displayName": "AI Visibility Kit",
   "version": "0.1.0",
   "description": "See how AI tools like ChatGPT, Gemini, Perplexity and Claude answer your customers' buying questions, track which AI tools read your website, and fix what keeps you out of AI answers. Made by Maisa Korhonen, who does this work for companies every month.",
   "author": {
@@ -8,6 +9,9 @@
   },
   "homepage": "https://maisakorhonen.com/ai-visibility-check",
   "repository": "https://github.com/Maisaks1/ai-visibility-plugin",
+  "documentationUrl": "https://github.com/Maisaks1/ai-visibility-plugin#readme",
+  "supportUrl": "https://github.com/Maisaks1/ai-visibility-plugin/issues",
+  "privacyPolicyUrl": "https://github.com/Maisaks1/ai-visibility-plugin#privacy",
   "license": "MIT",
   "keywords": [
     "ai visibility",

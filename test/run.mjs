@@ -149,7 +149,7 @@ await test("plugin folder holds only files the directory accepts", () => {
   }
   assert.ok(bytes < 500 * 1024, `plugin text files are ${bytes} bytes, over 500 KiB`);
   const manifest = JSON.parse(fs.readFileSync(path.join(plugin, ".claude-plugin/plugin.json"), "utf8"));
-  const allowed = new Set(["name", "version", "description", "author", "homepage", "repository", "license", "keywords", "icon", "categories", "tags", "contributors", "skills", "commands", "agents", "hooks", "mcpServers", "userConfig", "_comment", "$comment"]);
+  const allowed = new Set(["name", "version", "description", "author", "homepage", "repository", "license", "keywords", "icon", "displayName", "documentationUrl", "supportUrl", "privacyPolicyUrl", "categories", "tags", "contributors", "skills", "commands", "agents", "hooks", "mcpServers", "userConfig", "_comment", "$comment"]);
   for (const key of Object.keys(manifest)) assert.ok(allowed.has(key), `plugin.json field ${key}`);
 });
 
