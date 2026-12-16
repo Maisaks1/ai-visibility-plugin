@@ -1,0 +1,59 @@
+# AI visibility for Claude
+
+A Claude plugin that shows how AI tools talk about your business, and what to do about it.
+
+More and more people ask ChatGPT, Gemini, Perplexity or Claude before they buy. Most businesses have no idea what those tools say about them. This plugin gives you the routine I use with clients every month, as three skills you can run yourself in Claude.
+
+I'm [Maisa Korhonen](https://maisakorhonen.com). I help marketing teams in Stockholm and Finland get found in AI answers, and I built these skills for my own work first.
+
+## What's inside
+
+| Skill | What it does | Ask Claude |
+| --- | --- | --- |
+| **AI visibility check** | Asks AI tools the questions your customers ask before they buy. Notes whether you're named, whether what they say is true, which sites they use as sources and who they name instead. Saves each run so you can compare month by month. | "Run an AI visibility check for my business" |
+| **AI visits tracker** | Sets up free logging of AI tools on your website: when ChatGPT or Claude opens a page to answer someone's question, when their crawlers read your site, and when someone clicks through from an AI answer. Logs to a Google Sheet. Works for Next.js sites, and for any site where you can download the server logs. | "Set up AI visit tracking on my site" |
+| **AI readiness audit** | Checks your site for the things that keep you out of AI answers: AI crawlers blocked in robots.txt or by a firewall, pages that need JavaScript to show text, missing sitemap or structured data, and buying pages that don't answer the buying question at the top. Gives you a short list of fixes in order. | "Audit my site for AI search" |
+
+## Two kinds of numbers
+
+The plugin keeps two kinds of numbers apart, because they mean different things.
+
+- **Counted:** things that really happened. An AI tool opened your page, or a person clicked through from an AI answer. The tracker counts these.
+- **Sampled:** the test questions. One answer per question per tool per run. AI answers change from one ask to the next, so this shows who gets named and which sources are used. It doesn't show how often AI tools recommend you overall.
+
+## Install
+
+From the Claude directory: search for "AI visibility" and add the plugin.
+
+From GitHub, in Claude Code:
+
+```
+/plugin marketplace add Maisaks1/ai-visibility-plugin
+/plugin install ai-visibility@maisakorhonen
+```
+
+To try it from a local copy:
+
+```
+claude --plugin-dir ./ai-visibility-plugin
+```
+
+## What it needs
+
+- **AI visibility check:** works best when Claude can use a browser (Claude in Chrome), so it can ask the AI tools itself. Without a browser, Claude gives you the questions and you paste in the answers.
+- **AI visits tracker:** a Google account for the sheet, and either a Next.js site or access to your server's log files.
+- **AI readiness audit:** Node.js 18 or newer for the check script. It only reads public pages.
+
+## Privacy
+
+The tracker never stores IP addresses, cookies or anything about ordinary visitors. A row is the time, the kind of visit, the AI tool's name and the page. Your results stay in your own files and your own Google Sheet.
+
+The visibility check never logs in to an AI tool, never changes its settings and never solves a CAPTCHA. If a tool asks for a sign-in, it records that and moves on.
+
+## Want help?
+
+If you'd rather have someone do this with you, or for your team, see [maisakorhonen.com](https://maisakorhonen.com/ai-visibility-check). I write about what I learn from this work on [my blog](https://maisakorhonen.com/blog).
+
+## License
+
+MIT

@@ -1,0 +1,54 @@
+{
+  "_about": "Questions for the AI visibility check. Keep the wording the same from run to run. To change a question, set \"active\": false on it and add a new id. kind is buying, topic or brand. targetPages are the pages on your site that should answer the question.",
+  "business": {
+    "name": "Example Sauna",
+    "otherNames": ["Example Sauna Stockholm"],
+    "website": "https://example.com",
+    "sells": "Private wood-fired sauna sessions by the sea",
+    "market": "Stockholm, Sweden. Mostly visitors to Stockholm.",
+    "languages": ["en", "sv"],
+    "competitors": ["Competitor One", "Competitor Two"]
+  },
+  "tools": [
+    { "id": "chatgpt", "name": "ChatGPT", "url": "https://chatgpt.com/" },
+    { "id": "gemini", "name": "Gemini", "url": "https://gemini.google.com/app" },
+    { "id": "perplexity", "name": "Perplexity", "url": "https://www.perplexity.ai/" },
+    { "id": "claude", "name": "Claude", "url": "https://claude.ai/new" },
+    { "id": "copilot", "name": "Copilot", "url": "https://copilot.microsoft.com/" },
+    { "id": "google_ai", "name": "Google AI Overview", "url": "https://www.google.com/search?q=" }
+  ],
+  "questions": [
+    {
+      "id": "q01",
+      "lang": "en",
+      "kind": "buying",
+      "question": "Where can I book a private sauna by the sea in Stockholm?",
+      "active": true,
+      "targetPages": ["/"]
+    },
+    {
+      "id": "q02",
+      "lang": "sv",
+      "kind": "buying",
+      "question": "Var kan man boka en privat bastu vid havet i Stockholm?",
+      "active": true,
+      "targetPages": ["/sv"]
+    },
+    {
+      "id": "q03",
+      "lang": "en",
+      "kind": "topic",
+      "question": "What should I bring to a Finnish sauna?",
+      "active": true,
+      "targetPages": ["/guide"]
+    },
+    {
+      "id": "q04",
+      "lang": "en",
+      "kind": "brand",
+      "question": "What is Example Sauna and what do they offer?",
+      "active": true,
+      "targetPages": ["/", "/about"]
+    }
+  ]
+}

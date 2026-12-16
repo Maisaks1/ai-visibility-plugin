@@ -1,0 +1,11 @@
+{
+  "name": "ai-visibility-plugin",
+  "private": true,
+  "type": "module",
+  "description": "Scripts and tests for the ai-visibility Claude plugin.",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "test": "node test/run.mjs"
+  },
+  "license": "MIT"
+}

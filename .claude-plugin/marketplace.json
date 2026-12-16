@@ -1,0 +1,15 @@
+{
+  "name": "maisakorhonen",
+  "owner": {
+    "name": "Maisa Korhonen",
+    "url": "https://maisakorhonen.com"
+  },
+  "description": "Claude plugins by Maisa Korhonen for marketing teams: AI visibility, AI search and practical AI work.",
+  "plugins": [
+    {
+      "name": "ai-visibility",
+      "source": "./",
+      "description": "See how AI tools answer your customers' buying questions, track which AI tools read your website, and fix what keeps you out of AI answers."
+    }
+  ]
+}
