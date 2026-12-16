@@ -46,9 +46,11 @@ claude --plugin-dir ./ai-visibility-plugin/plugin
 
 ## Privacy
 
-The tracker never stores IP addresses, cookies or anything about ordinary visitors. A row is the time, the kind of visit, the AI tool's name and the page. Your results stay in your own files and your own Google Sheet.
+Nothing is sent to me or to any service of mine. This is where data goes:
 
-The visibility check never logs in to an AI tool, never changes its settings and never solves a CAPTCHA. If a tool asks for a sign-in, it records that and moves on.
+- **AI visibility check:** your questions go to the AI tools you choose to test (ChatGPT, Gemini, Perplexity, Claude, Copilot, Google), through your own browser. The answers are saved in files in your own working folder. It never logs in to an AI tool, never changes its settings and never solves a CAPTCHA. If a tool asks for a sign-in, it records that and moves on.
+- **AI visits tracker:** your website sends one row per AI visit to your own Google Sheet: the time, the kind of visit, the AI tool's name and the page. No IP addresses, cookies, query strings or anything about ordinary visitors. If you count visits from server logs instead, the logs are read on your own computer. They contain visitors' IP addresses, which the script reads past and never prints or stores.
+- **AI readiness audit:** reads public pages of the site you name (robots.txt, the sitemap and the pages you choose), like any visitor would.
 
 ## Want help?
 
