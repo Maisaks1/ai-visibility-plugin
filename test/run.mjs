@@ -7,10 +7,11 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { parseRobots, robotsAllows } from "../skills/ai-readiness-audit/scripts/robots.mjs";
+import { parseRobots, robotsAllows } from "../src/audit.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const tracker = path.join(root, "skills/ai-visits-tracker");
+const src = path.join(root, "src");
+const plugin = path.join(root, "plugin");
 let passed = 0;
 const test = async (name, fn) => {
   await fn();
@@ -18,16 +19,19 @@ const test = async (name, fn) => {
   console.log(`ok  ${name}`);
 };
 
-await test("crawler list in ai-log.ts matches crawlers.json", () => {
-  const json = JSON.parse(fs.readFileSync(path.join(tracker, "crawlers.json"), "utf8"));
-  const ts = fs.readFileSync(path.join(tracker, "templates/ai-log.ts"), "utf8");
-  const inTs = [...ts.matchAll(/\["([^"]+)", "(user|search|training)"\]/g)].map((m) => [m[1], m[2]]);
-  assert.deepEqual(inTs, json.crawlers);
-  for (const site of json.aiSites) assert.ok(ts.includes(`"${site}"`), `ai-log.ts misses ${site}`);
+await test("crawler lists in ai-log.ts and the log counter match crawlers.json", () => {
+  const json = JSON.parse(fs.readFileSync(path.join(src, "crawlers.json"), "utf8"));
+  for (const file of ["ai-log.ts", "count-ai-visits-in-logs.mjs"]) {
+    const code = fs.readFileSync(path.join(src, file), "utf8");
+    const list = [...code.matchAll(/\["([^"]+)", "(user|search|training)"\]/g)].map((m) => [m[1], m[2]]);
+    assert.deepEqual(list, json.crawlers, file);
+    for (const site of json.aiSites) assert.ok(code.includes(`"${site}"`), `${file} misses ${site}`);
+    for (const [k, v] of Object.entries(json.utmNames)) assert.ok(code.includes(`${k}: "${v}"`), `${file} misses utm ${k}`);
+  }
 });
 
 await test("classifyVisit sorts crawlers, clicks and ordinary visits", async () => {
-  const { classifyVisit } = await import(path.join(tracker, "templates/ai-log.ts"));
+  const { classifyVisit } = await import(path.join(src, "ai-log.ts"));
   const req = (url, headers = {}, method = "GET") => ({
     method,
     url,
@@ -90,7 +94,7 @@ await test("count-ai-visits-in-logs counts kinds, skips files, reports blocks, h
   ].join("\n");
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "aivis-")), "access.log");
   fs.writeFileSync(file, log);
-  const out = execFileSync("node", [path.join(tracker, "scripts/count-ai-visits-in-logs.mjs"), file], { encoding: "utf8" });
+  const out = execFileSync("node", [path.join(src, "count-ai-visits-in-logs.mjs"), file], { encoding: "utf8" });
   const r = JSON.parse(out);
   assert.deepEqual(r.totals, { user: 2, search: 0, training: 1, click: 1 });
   assert.deepEqual(r.blocked, [{ tool: "OAI-SearchBot", status: "403", hits: 1 }]);
@@ -99,7 +103,7 @@ await test("count-ai-visits-in-logs counts kinds, skips files, reports blocks, h
   assert.deepEqual(r.period, { from: "2026-12-10", to: "2026-12-13" });
   assert.ok(!/203\.0\.113|198\.51\.100|192\.0\.2/.test(out), "an IP address was printed");
   const ranged = JSON.parse(
-    execFileSync("node", [path.join(tracker, "scripts/count-ai-visits-in-logs.mjs"), "--from", "2026-12-11", file], { encoding: "utf8" }),
+    execFileSync("node", [path.join(src, "count-ai-visits-in-logs.mjs"), "--from", "2026-12-11", file], { encoding: "utf8" }),
   );
   assert.deepEqual(ranged.totals, { user: 0, search: 0, training: 1, click: 1 });
 });
@@ -120,6 +124,33 @@ await test("no real secrets or private addresses in the plugin", () => {
     assert.ok(!/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,}/.test(text), `${f} has a real Apps Script address`);
     assert.ok(!/["'][0-9a-f]{32}["']/.test(text), `${f} has something that looks like a secret`);
   }
+});
+
+await test("plugin reference files are built from src", () => {
+  execFileSync("node", [path.join(root, "tools/build-plugin.mjs"), "--check"], { stdio: "pipe" });
+});
+
+await test("plugin folder holds only files the directory accepts", () => {
+  const ok = /\.(md|json|txt|png|jpe?g|gif|webp|ico)$|(^|\/)(LICENSE|README|\.gitignore)$/i;
+  const walk = (d) =>
+    fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)],
+    );
+  let bytes = 0;
+  for (const f of walk(plugin)) {
+    const rel = path.relative(plugin, f);
+    assert.ok(ok.test(rel), `not allowed in the plugin: ${rel}`);
+    if (/\.(png|jpe?g|gif|webp|ico)$/i.test(rel)) continue;
+    const text = fs.readFileSync(f, "utf8");
+    bytes += Buffer.byteLength(text);
+    assert.ok(!text.startsWith("#!"), `${rel} starts with #!`);
+    assert.ok(!text.includes("\0"), `${rel} has a NUL byte`);
+    if (rel.endsWith(".json")) JSON.parse(text);
+  }
+  assert.ok(bytes < 500 * 1024, `plugin text files are ${bytes} bytes, over 500 KiB`);
+  const manifest = JSON.parse(fs.readFileSync(path.join(plugin, ".claude-plugin/plugin.json"), "utf8"));
+  const allowed = new Set(["name", "version", "description", "author", "homepage", "repository", "license", "keywords", "icon", "categories", "tags", "contributors", "skills", "commands", "agents", "hooks", "mcpServers", "userConfig", "_comment", "$comment"]);
+  for (const key of Object.keys(manifest)) assert.ok(allowed.has(key), `plugin.json field ${key}`);
 });
 
 console.log(`\n${passed} tests passed`);

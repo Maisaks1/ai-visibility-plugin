@@ -17,11 +17,11 @@ Ask for, or find in the project:
 
 ## 2. Run the script
 
-```
-node <this skill>/scripts/audit.mjs <site> [page addresses...]
-```
+The script is in `reference/audit-script.md` next to this skill. Write it into a temporary folder outside the user's project, and run it with the site and the buying pages as shown there. It needs Node.js 18 or newer and reads public pages only.
 
-It needs Node.js 18 or newer and reads public pages only. It prints JSON with:
+If you can't run Node.js, do the same checks by hand with the tools you have: read /robots.txt, fetch the pages and read their HTML, and fetch the sitemap.
+
+It prints JSON with:
 
 - `robots`: for each AI crawler, and for Googlebot, Google-Extended and Bingbot, whether robots.txt blocks it on the checked pages, and which rule does.
 - `firewall`: the home page fetched with a normal browser user agent and with each AI one. `looksBlocked` means a different status, an error or a challenge page.

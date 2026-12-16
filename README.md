@@ -23,19 +23,19 @@ The plugin keeps two kinds of numbers apart, because they mean different things.
 
 ## Install
 
-From the Claude directory: search for "AI visibility" and add the plugin.
+From the Claude directory: search for "AI visibility kit" and add the plugin.
 
 From GitHub, in Claude Code:
 
 ```
 /plugin marketplace add Maisaks1/ai-visibility-plugin
-/plugin install ai-visibility@maisakorhonen
+/plugin install ai-visibility-kit@maisakorhonen
 ```
 
 To try it from a local copy:
 
 ```
-claude --plugin-dir ./ai-visibility-plugin
+claude --plugin-dir ./ai-visibility-plugin/plugin
 ```
 
 ## What it needs
@@ -56,4 +56,12 @@ If you'd rather have someone do this with you, or for your team, see [maisakorho
 
 ## License
 
-MIT
+MIT. Free to use, change and share, as long as the copyright notice stays. See [LICENSE](LICENSE).
+
+## For developers
+
+The plugin itself is in `plugin/`. The Claude directory accepts only Markdown, text, JSON and images in a plugin from an unverified publisher, so the code ships as code blocks in `plugin/skills/*/reference/*.md`, which Claude writes out when a skill needs it.
+
+- `src/`: the real code (the tracker, the log counter, the audit script) and `crawlers.json`, the list of AI tools.
+- `tools/build-plugin.mjs`: writes the reference files and the plugin's README and LICENSE from `src/` and this README. Run it after changing `src/`.
+- `test/run.mjs`: the tests (`npm test`, Node.js 23.6 or newer). They also check that the reference files are up to date and that the plugin folder holds only files the directory accepts.

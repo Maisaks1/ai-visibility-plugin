@@ -1,4 +1,14 @@
-#!/usr/bin/env node
+<!-- Generated from src/ by tools/build-plugin.mjs in the plugin's GitHub repository. Edit src/, not this file. -->
+
+# Counting AI visits in server logs
+
+For sites where no code can be added. Save this as `count-ai-visits.mjs` in a temporary folder outside the user's project, then run it with Node.js 18 or newer:
+
+```
+node count-ai-visits.mjs [--from YYYY-MM-DD] [--to YYYY-MM-DD] <log files>
+```
+
+```js
 // Counts AI tool visits in web server access logs, for sites where you can't
 // add code (WordPress, Squarespace exports, any host that gives you logs).
 //
@@ -16,13 +26,53 @@
 import fs from "node:fs";
 import zlib from "node:zlib";
 import readline from "node:readline";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const { crawlers, aiSites, utmNames } = JSON.parse(
-  fs.readFileSync(path.join(here, "..", "crawlers.json"), "utf8"),
-);
+// AI tools that name themselves in the user agent. kind: user = a person
+// asked the tool and it opened the page now; search = the tool's search
+// index; training = a crawler collecting text for model training.
+const crawlers = [
+  ["ChatGPT-User", "user"],
+  ["Claude-User", "user"],
+  ["Perplexity-User", "user"],
+  ["MistralAI-User", "user"],
+  ["meta-externalfetcher", "user"],
+  ["DuckAssistBot", "user"],
+  ["Gemini-Deep-Research", "user"],
+  ["Google-NotebookLM", "user"],
+  ["OAI-SearchBot", "search"],
+  ["Claude-SearchBot", "search"],
+  ["PerplexityBot", "search"],
+  ["GPTBot", "training"],
+  ["ClaudeBot", "training"],
+  ["CCBot", "training"],
+  ["meta-externalagent", "training"],
+  ["Amazonbot", "training"],
+  ["Bytespider", "training"],
+  ["cohere-", "training"],
+];
+// Sites whose links mean "this visitor came from an AI tool".
+const aiSites = [
+  "chatgpt.com",
+  "chat.openai.com",
+  "perplexity.ai",
+  "gemini.google.com",
+  "copilot.microsoft.com",
+  "claude.ai",
+  "chat.mistral.ai",
+  "chat.deepseek.com",
+  "grok.com",
+  "meta.ai",
+  "you.com",
+];
+// utm_source values written without the site ending.
+const utmNames = {
+  chatgpt: "chatgpt.com",
+  openai: "chatgpt.com",
+  perplexity: "perplexity.ai",
+  gemini: "gemini.google.com",
+  copilot: "copilot.microsoft.com",
+  claude: "claude.ai",
+};
 
 const args = process.argv.slice(2);
 let from = null;
@@ -144,3 +194,4 @@ console.log(
     2,
   ),
 );
+```

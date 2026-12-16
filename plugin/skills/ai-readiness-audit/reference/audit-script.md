@@ -1,20 +1,23 @@
-#!/usr/bin/env node
+<!-- Generated from src/ by tools/build-plugin.mjs in the plugin's GitHub repository. Edit src/, not this file. -->
+
+# The AI readiness audit script
+
+Save this as `ai-readiness-audit.mjs` in a temporary folder outside the user's project, then run it with Node.js 18 or newer:
+
+```
+node ai-readiness-audit.mjs <site> [page addresses...]
+```
+
+It reads public pages only and prints JSON.
+
+```js
 // Checks a website for the technical things that keep it out of AI answers.
 //   node audit.mjs https://example.com [https://example.com/page ...]
 // The first address is the site. Extra addresses are pages to check too
 // (the buying pages). Reads public pages only, a few requests per page.
 // Prints JSON for Claude to read and turn into a short list of fixes.
 
-import { parseRobots, robotsAllows } from "./robots.mjs";
-
-const START = process.argv[2];
-if (!START) {
-  console.error("Usage: node audit.mjs <site url> [page urls...]");
-  process.exit(1);
-}
-const site = new URL(START.includes("://") ? START : `https://${START}`);
-const origin = site.origin;
-const pages = [site.href, ...process.argv.slice(3)].map((p) => new URL(p, origin).href);
+import { pathToFileURL } from "node:url";
 
 const BROWSER_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
@@ -50,6 +53,66 @@ async function get(url, ua = BROWSER_UA) {
   } catch (err) {
     return { status: 0, error: String(err.cause?.code || err.message || err).slice(0, 120), text: "", headers: new Headers() };
   }
+}
+
+// ---------- robots.txt ----------
+
+export function parseRobots(text) {
+  const groups = [];
+  const sitemaps = [];
+  let current = null;
+  let lastWasAgent = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/#.*/, "").trim();
+    const m = /^([A-Za-z-]+)\s*:\s*(.*)$/.exec(line);
+    if (!m) continue;
+    const key = m[1].toLowerCase();
+    const value = m[2].trim();
+    if (key === "sitemap") {
+      sitemaps.push(value);
+      continue;
+    }
+    if (key === "user-agent") {
+      if (!lastWasAgent || !current) {
+        current = { agents: [], rules: [] };
+        groups.push(current);
+      }
+      current.agents.push(value.toLowerCase());
+      lastWasAgent = true;
+      continue;
+    }
+    lastWasAgent = false;
+    if (!current) continue;
+    if (key === "allow" || key === "disallow") current.rules.push({ allow: key === "allow", path: value });
+  }
+  return { groups, sitemaps };
+}
+
+export function ruleMatches(rulePath, path) {
+  if (rulePath === "") return false;
+  const anchored = rulePath.endsWith("$");
+  const body = anchored ? rulePath.slice(0, -1) : rulePath;
+  const pattern = body.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
+  return new RegExp(`^${pattern}${anchored ? "$" : ""}`).test(path);
+}
+
+// Returns { allowed, group } for one user agent token and one path.
+export function robotsAllows(robots, token, path) {
+  const t = token.toLowerCase();
+  let groups = robots.groups.filter((g) => g.agents.some((a) => a !== "*" && t.includes(a)));
+  let via = token;
+  if (groups.length === 0) {
+    groups = robots.groups.filter((g) => g.agents.includes("*"));
+    via = "*";
+  }
+  const rules = groups.flatMap((g) => g.rules);
+  let best = null;
+  for (const r of rules) {
+    if (!ruleMatches(r.path, path)) continue;
+    const len = r.path.length;
+    if (!best || len > best.len || (len === best.len && r.allow)) best = { len, allow: r.allow, rule: r.path };
+  }
+  return { allowed: best ? best.allow : true, via, rule: best ? `${best.allow ? "Allow" : "Disallow"}: ${best.rule}` : null };
 }
 
 // ---------- HTML ----------
@@ -181,103 +244,118 @@ function pageFacts(res) {
 
 // ---------- run ----------
 
-const robotsRes = await get(`${origin}/robots.txt`);
-const robotsText = robotsRes.status === 200 && !/<html/i.test(robotsRes.text.slice(0, 500)) ? robotsRes.text : "";
-const robots = parseRobots(robotsText);
-
-const robotsReport = {
-  found: Boolean(robotsText),
-  status: robotsRes.status,
-  sitemapsListed: robots.sitemaps,
-  agents: [...AI_AGENTS, ...ROBOTS_ONLY].map(({ token, tool, kind }) => {
-    const perPage = pages.map((p) => ({ page: new URL(p).pathname, ...robotsAllows(robots, token, new URL(p).pathname) }));
-    return { token, tool, kind: kind || null, blockedPages: perPage.filter((x) => !x.allowed), via: perPage[0].via };
-  }),
-};
-
-// Does the server or a firewall treat AI user agents differently? Same page,
-// browser user agent first, then each AI one.
-const home = await get(site.href);
-const firewall = { browser: { status: home.status, bytes: home.text.length }, ai: [] };
-for (const a of AI_AGENTS) {
-  const r = await get(site.href, a.ua);
-  firewall.ai.push({
-    token: a.token,
-    status: r.status,
-    bytes: r.text.length,
-    error: r.error || null,
-    looksBlocked:
-      r.status === 0 ||
-      [401, 403, 406, 429, 503].includes(r.status) ||
-      (home.status === 200 && r.status !== 200) ||
-      /captcha|challenge-platform|cf-chl|access denied|attention required/i.test(r.text.slice(0, 5000)),
-  });
-}
-
-// Sitemap: from robots.txt, else /sitemap.xml. A sitemap index is followed
-// one level down (up to 25 child sitemaps).
-const sitemapUrl = robots.sitemaps[0] || `${origin}/sitemap.xml`;
-const sm = await get(sitemapUrl);
-let sitemap = { url: sitemapUrl, status: sm.status, found: false };
-const isSitemap = (r) => r.status === 200 && /<(urlset|sitemapindex)/i.test(r.text);
-const locsOf = (xml) => [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => decode(m[1]));
-const lastmodsOf = (xml) => [...xml.matchAll(/<url>[\s\S]*?<\/url>/gi)]
-  .map((u) => (/<lastmod>\s*([^<\s]+)\s*<\/lastmod>/i.exec(u[0]) || [])[1])
-  .filter(Boolean);
-const samePage = (a, b) => {
-  try {
-    const x = new URL(a);
-    const y = new URL(b);
-    const norm = (u) => u.pathname.replace(/\/+$/, "") || "/";
-    return x.hostname.replace(/^www\./, "") === y.hostname.replace(/^www\./, "") && norm(x) === norm(y);
-  } catch {
-    return false;
+async function main() {
+  const START = process.argv[2];
+  if (!START) {
+    console.error("Usage: node audit.mjs <site url> [page urls...]");
+    process.exit(1);
   }
-};
-if (isSitemap(sm)) {
-  const isIndex = /<sitemapindex/i.test(sm.text);
-  let pageUrls = [];
-  let lastmods = [];
-  const children = [];
-  if (isIndex) {
-    for (const child of locsOf(sm.text).slice(0, 25)) {
-      const c = await get(child);
-      children.push({ url: child, status: c.status });
-      if (isSitemap(c) && !/<sitemapindex/i.test(c.text)) {
-        pageUrls.push(...locsOf(c.text));
-        lastmods.push(...lastmodsOf(c.text));
-      }
-    }
-  } else {
-    pageUrls = locsOf(sm.text);
-    lastmods = lastmodsOf(sm.text);
-  }
-  lastmods.sort();
-  sitemap = {
-    url: sitemapUrl,
-    status: 200,
-    found: true,
-    isIndex,
-    childSitemaps: isIndex ? children : undefined,
-    pageUrls: pageUrls.length,
-    newestLastmod: lastmods.at(-1) || null,
-    checkedPagesListed: pages.map((p) => ({ page: new URL(p).pathname, listed: pageUrls.some((l) => samePage(l, p)) })),
+  const site = new URL(START.includes("://") ? START : `https://${START}`);
+  const origin = site.origin;
+  const pages = [site.href, ...process.argv.slice(3)].map((p) => new URL(p, origin).href);
+
+  const robotsRes = await get(`${origin}/robots.txt`);
+  const robotsText = robotsRes.status === 200 && !/<html/i.test(robotsRes.text.slice(0, 500)) ? robotsRes.text : "";
+  const robots = parseRobots(robotsText);
+
+  const robotsReport = {
+    found: Boolean(robotsText),
+    status: robotsRes.status,
+    sitemapsListed: robots.sitemaps,
+    agents: [...AI_AGENTS, ...ROBOTS_ONLY].map(({ token, tool, kind }) => {
+      const perPage = pages.map((p) => ({ page: new URL(p).pathname, ...robotsAllows(robots, token, new URL(p).pathname) }));
+      return { token, tool, kind: kind || null, blockedPages: perPage.filter((x) => !x.allowed), via: perPage[0].via };
+    }),
   };
+
+  // Does the server or a firewall treat AI user agents differently? Same page,
+  // browser user agent first, then each AI one.
+  const home = await get(site.href);
+  const firewall = { browser: { status: home.status, bytes: home.text.length }, ai: [] };
+  for (const a of AI_AGENTS) {
+    const r = await get(site.href, a.ua);
+    firewall.ai.push({
+      token: a.token,
+      status: r.status,
+      bytes: r.text.length,
+      error: r.error || null,
+      looksBlocked:
+        r.status === 0 ||
+        [401, 403, 406, 429, 503].includes(r.status) ||
+        (home.status === 200 && r.status !== 200) ||
+        /captcha|challenge-platform|cf-chl|access denied|attention required/i.test(r.text.slice(0, 5000)),
+    });
+  }
+
+  // Sitemap: from robots.txt, else /sitemap.xml. A sitemap index is followed
+  // one level down (up to 25 child sitemaps).
+  const sitemapUrl = robots.sitemaps[0] || `${origin}/sitemap.xml`;
+  const sm = await get(sitemapUrl);
+  let sitemap = { url: sitemapUrl, status: sm.status, found: false };
+  const isSitemap = (r) => r.status === 200 && /<(urlset|sitemapindex)/i.test(r.text);
+  const locsOf = (xml) => [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => decode(m[1]));
+  const lastmodsOf = (xml) => [...xml.matchAll(/<url>[\s\S]*?<\/url>/gi)]
+    .map((u) => (/<lastmod>\s*([^<\s]+)\s*<\/lastmod>/i.exec(u[0]) || [])[1])
+    .filter(Boolean);
+  const samePage = (a, b) => {
+    try {
+      const x = new URL(a);
+      const y = new URL(b);
+      const norm = (u) => u.pathname.replace(/\/+$/, "") || "/";
+      return x.hostname.replace(/^www\./, "") === y.hostname.replace(/^www\./, "") && norm(x) === norm(y);
+    } catch {
+      return false;
+    }
+  };
+  if (isSitemap(sm)) {
+    const isIndex = /<sitemapindex/i.test(sm.text);
+    let pageUrls = [];
+    let lastmods = [];
+    const children = [];
+    if (isIndex) {
+      for (const child of locsOf(sm.text).slice(0, 25)) {
+        const c = await get(child);
+        children.push({ url: child, status: c.status });
+        if (isSitemap(c) && !/<sitemapindex/i.test(c.text)) {
+          pageUrls.push(...locsOf(c.text));
+          lastmods.push(...lastmodsOf(c.text));
+        }
+      }
+    } else {
+      pageUrls = locsOf(sm.text);
+      lastmods = lastmodsOf(sm.text);
+    }
+    lastmods.sort();
+    sitemap = {
+      url: sitemapUrl,
+      status: 200,
+      found: true,
+      isIndex,
+      childSitemaps: isIndex ? children : undefined,
+      pageUrls: pageUrls.length,
+      newestLastmod: lastmods.at(-1) || null,
+      checkedPagesListed: pages.map((p) => ({ page: new URL(p).pathname, listed: pageUrls.some((l) => samePage(l, p)) })),
+    };
+  }
+
+  const llms = await get(`${origin}/llms.txt`);
+  const llmsTxt = { found: llms.status === 200 && !/<html/i.test(llms.text.slice(0, 500)), status: llms.status };
+
+  const pageReports = [];
+  for (const p of pages) {
+    const r = p === site.href ? home : await get(p);
+    pageReports.push({ page: p, ...pageFacts(r) });
+  }
+
+  console.log(
+    JSON.stringify(
+      { site: origin, checkedAt: new Date().toISOString(), robots: robotsReport, firewall, sitemap, llmsTxt, pages: pageReports },
+      null,
+      2,
+    ),
+  );
 }
 
-const llms = await get(`${origin}/llms.txt`);
-const llmsTxt = { found: llms.status === 200 && !/<html/i.test(llms.text.slice(0, 500)), status: llms.status };
-
-const pageReports = [];
-for (const p of pages) {
-  const r = p === site.href ? home : await get(p);
-  pageReports.push({ page: p, ...pageFacts(r) });
-}
-
-console.log(
-  JSON.stringify(
-    { site: origin, checkedAt: new Date().toISOString(), robots: robotsReport, firewall, sitemap, llmsTxt, pages: pageReports },
-    null,
-    2,
-  ),
-);
+// Runs only when started as a script, so the tests can import the functions.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+```
